@@ -1,0 +1,15 @@
+.env
+certs/
+certbot/
+static/
+__pycache__/
+*.pyc
+lib/
+lib64/
+include/
+bin/
+pyvenv.cfg
+venv/
+.venv/
+*.ps
+hashlib

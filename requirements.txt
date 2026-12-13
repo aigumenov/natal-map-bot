@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+httpx
+kerykeion
+cairosvg
+geopy
+psycopg[binary]
+alembic
+python-dotenv
+timezonefinder
+sqlalchemy
+sqlalchemy[asyncio]
+pydantic-settings
+asyncpg

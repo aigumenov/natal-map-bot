@@ -1,0 +1,107 @@
+"""init schema
+
+Revision ID: 0001
+Revises:
+"""
+import sqlalchemy as sa
+from alembic import op
+from sqlalchemy.dialects.postgresql import JSONB
+
+
+revision = "0001"
+down_revision = None
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.create_table(
+    "users",
+    sa.Column("id", sa.Integer(), primary_key=True),
+    sa.Column("platform", sa.String(32), nullable=False),
+    sa.Column("messenger_user_id", sa.String(128), nullable=False),
+    sa.Column("display_name", sa.String(128), nullable=True),
+    sa.Column("lang", sa.String(8), nullable=False, server_default="ru"),
+    sa.Column("plan", sa.String(16), nullable=False, server_default="none"),
+    # модерация
+    sa.Column("is_blocked", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+    sa.Column("blocked_at", sa.DateTime(timezone=True), nullable=True),
+    sa.Column("block_reason", sa.String(500), nullable=True),
+    sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+    sa.UniqueConstraint("platform", "messenger_user_id", name="uq_user_platform_id"),
+)
+
+    op.create_table(
+        "consents",
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("user_id", sa.Integer, sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("consent_type", sa.String(32), nullable=False),
+        sa.Column("doc_version", sa.String(16), nullable=False),
+        sa.Column("accepted_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.UniqueConstraint("user_id", "consent_type", "doc_version", name="uq_consent"),
+    )
+    op.create_table(
+    "charts",
+    sa.Column("id", sa.Integer(), primary_key=True),
+    sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    sa.Column("label", sa.String(120), nullable=True),
+
+    # персона для Kerykeion
+    sa.Column("birth_name", sa.String(200), nullable=False),
+    sa.Column("birth_year", sa.Integer(), nullable=False),
+    sa.Column("birth_month", sa.Integer(), nullable=False),
+    sa.Column("birth_day", sa.Integer(), nullable=False),
+    sa.Column("birth_hour", sa.Integer(), nullable=False),
+    sa.Column("birth_minute", sa.Integer(), nullable=False),
+
+    # место и опции — ровно kwargs из примера kerykeion
+    sa.Column("city", sa.String(120), nullable=False),
+    sa.Column("nation", sa.String(2), nullable=False),
+    sa.Column("lat", sa.Numeric(9, 6), nullable=False),
+    sa.Column("lng", sa.Numeric(9, 6), nullable=False),
+    sa.Column("tz_str", sa.String(64), nullable=False),
+    sa.Column("online", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+    sa.Column("suppress_geonames_warning", sa.Boolean(), nullable=False, server_default=sa.text("true")),
+
+    sa.Column("house_system", sa.String(32), nullable=False, server_default="placidus"),
+    sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+)
+    op.create_index("ix_charts_user_id", "charts", ["user_id"])
+    op.create_table(
+        "calculations",
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("chart_id", sa.Integer, sa.ForeignKey("charts.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("payload", JSONB, nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+    )
+    op.create_index("ix_calculations_chart_id", "calculations", ["chart_id"])
+    op.create_table(
+        "usage",
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("user_id", sa.Integer, sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("feature", sa.String(64), nullable=False),
+        sa.Column("period", sa.String(16), nullable=False),
+        sa.Column("used_count", sa.Integer, nullable=False, server_default="0"),
+        sa.UniqueConstraint("user_id", "feature", "period", name="uq_usage_period"),
+    )
+    op.create_table(
+        "payments",
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("user_id", sa.Integer, sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("kind", sa.String(16), nullable=False),
+        sa.Column("feature", sa.String(64)),
+        sa.Column("amount", sa.Numeric(10, 2), nullable=False),
+        sa.Column("status", sa.String(16), nullable=False, server_default="pending"),
+        sa.Column("paid_until", sa.DateTime(timezone=True)),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+    )
+    op.create_index("ix_payments_user_id", "payments", ["user_id"])
+
+
+def downgrade() -> None:
+    op.drop_table("payments")
+    op.drop_table("usage")
+    op.drop_table("calculations")
+    op.drop_table("charts")
+    op.drop_table("consents")
+    op.drop_table("users")
