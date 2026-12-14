@@ -8,6 +8,7 @@ from sqlalchemy import select
 from adapters.max.polling import MaxPollingClient
 from core.db.engine import SessionFactory
 from core.db.models import Consent, User
+from core.limits import quota_status, register_generation
 from core.stats import track, daily_report
 from scripts.natal_report import (
     parse_birth_date, parse_birth_time, parse_city,
@@ -136,33 +137,42 @@ def mode_menu_keyboard(registered: bool = True) -> list:
 # ---------- меню астрологических функций (общее для free и paid) ----------
 
 def astro_menu_text(mode: str) -> str:
-    return ("🔮 Прогнозы.\n\n"
-            "Здесь я делаю астрологические расчёты: натальная карта (текстом и "
-            "картинкой), прогноз на сейчас, синастрия и персональный прогноз.\n\n"
-            "Результат — технический расчёт без пояснений.\n\n"
+    return ("🔮 Прогнозы\n\n"
+            "Внутри: натальная карта текстом и изображением, прогноз на сейчас, "
+            "синастрия и персональный прогноз.\n\n"
+            "Бесплатная генерация каждой функции — раз в сутки.\n\n"
             "Выберите функцию:")
 
 
+def astro_menu_keyboard(mode: str) -> list:
+    buttons = [[{"type": "callback", "text": title,
+                 "payload": f"func:{fid}:{mode}"}] for fid, title in ASTRO_FUNCTIONS]
+    return [{"type": "inline_keyboard", "payload": {"buttons": buttons}}]
+
+
+async def ai_analysis_stub(fid: str) -> str:
+    return ("🤖 Разбор от ИИ (пока заглушка).\n\n"
+            "Здесь появится понятное объяснение расчёта, подготовленное "
+            "моделью по API.")
+
+
 def cooperation_text() -> str:
-    return ("🤝 Сотрудничество.\n\n"
-            "Бот умеет отдавать прогнозы на ежедневной основе — например, "
-            "утренний прогноз по знакам зодиака для вашего канала или сообщества.\n\n"
+    return ("🤝 Сотрудничество\n\n"
+            "Бот может отдавать прогнозы на ежедневной основе — например, "
+            "для вашего канала или сообщества.\n\n"
             "За переходы пользователей и покупки платных услуг предусмотрены "
             "партнёрские выплаты.\n\n"
-            "Такой формат интересен блогерам и сообществам с большим количеством "
-            "подписчиков.\n\n"
-            "Раздел в подготовке: условия партнёрской программы появятся здесь "
-            "в ближайших обновлениях ✍️")
+            "Формат подойдёт блогерам и сообществам с большим количеством "
+            "подписчиков. Подробности подключения — скоро.")
 
 
 def about_text() -> str:
-    return ("ℹ️ О боте.\n\n"
-            "Я — бот натальной карты на платформе MAX. Считаю положения планет, "
-            "аспекты и строю карты с помощью библиотеки Kerykeion.\n\n"
-            "Сами расчёты — технические: это астрономические данные, а не "
-            "консультация специалиста.\n\n"
-            "Код проекта открыт под лицензией AGPL-3.0 (требование Kerykeion) — "
-            "кнопки со ссылками ниже.")
+    return ("ℹ️ О боте\n\n"
+            "Сервис выполняет астрологические расчёты на базе библиотеки "
+            "Kerykeion: натальные карты, синастрия, транзиты и прогнозы.\n\n"
+            "Сами расчёты — технические; интерпретация результатов через "
+            "искусственный интеллект — в развитии.\n\n"
+            "Проект распространяется по лицензии AGPL-3.0.")
 
 
 def about_keyboard() -> list:
@@ -177,26 +187,20 @@ def about_keyboard() -> list:
     }]
 
 
-def upsell_text() -> str:
-    """Заглушка: после подключения Юмани сюда встанет кнопка оплаты."""
-    return ("💡 Хотите понять, что это значит именно для вас?\n\n"
-            "Доступен подробный разбор: искусственный интеллект объяснит ваш "
-            "результат простым языком — что означают аспекты, на что обратить "
-            "внимание и какие выводы можно сделать.\n\n"
-            "Услуга платная, оплата подключается — она появится в ближайших "
-            "обновлениях 🌙")
+def limit_text(fid: str, q: dict) -> str:
+    title = dict(ASTRO_FUNCTIONS).get(fid, "Эта функция")
+    return (f"{title}: бесплатная генерация доступна раз в сутки.\n\n"
+            "Эта генерация уже была сегодня — лимит обновится завтра.\n\n"
+            "💰 Хотите чаще? Подробный разбор будет доступен как платная "
+            "услуга — оплата подключается (ЮKassa).")
 
 
-def astro_menu_keyboard(mode: str) -> list:
-    buttons = [[{"type": "callback", "text": title,
-                 "payload": f"func:{fid}:{mode}"}] for fid, title in ASTRO_FUNCTIONS]
-    return [{"type": "inline_keyboard", "payload": {"buttons": buttons}}]
-
-
-async def ai_analysis_stub(fid: str) -> str:
-    return ("🤖 Разбор от ИИ (пока заглушка).\n\n"
-            "Здесь появится понятное объяснение расчёта, подготовленное "
-            "моделью по API.")
+def upsell_text(source: str, credits_left: int) -> str:
+    if source == "credit":
+        return (f"💰 Генерация выполнена по платному тарифу. "
+                f"Осталось платных генераций: {credits_left}.")
+    return ("💡 Хотите подробный разбор этого расчёта? Подробный разбор от ИИ — "
+            "платная услуга. Оплата подключается (ЮKassa) — следите за новостями.")
 
 
 # ---------- FSM: приём данных рождения для натальной карты ----------
@@ -281,7 +285,8 @@ async def process_natal_input(client: MaxPollingClient, user_id, full_name: str,
             await reply(client, user_id,
                         f"📄 Полный отчёт (обрезан):\n\n{report_text[:3300]}…")
         await track("free_func", user_id)
-        await reply(client, user_id, upsell_text())
+        source, credits_left = await register_generation(user_id, "natal")
+        await reply(client, user_id, upsell_text(source, credits_left))
 
 
 # ---------- FSM: натальная карта (изображение SVG) ----------
@@ -483,7 +488,8 @@ async def process_svg_input(client: MaxPollingClient, user_id, full_name: str,
                                   media_type="image",
                                   note=" PNG — открывается как обычное фото"):
             await track("chart_generated", user_id)
-            await reply(client, user_id, upsell_text())
+            source, credits_left = await register_generation(user_id, "natal_svg")
+            await reply(client, user_id, upsell_text(source, credits_left))
 
 
 # ---------- FSM: прогноз на сейчас ----------
@@ -578,7 +584,8 @@ async def process_current_time_input(client: MaxPollingClient, user_id,
             await reply(client, user_id,
                         f"⏱ Прогноз на сейчас (обрезан):\n\n{report[:3300]}…")
         await track("free_func", user_id)
-        await reply(client, user_id, upsell_text())
+        source, credits_left = await register_generation(user_id, "current_time")
+        await reply(client, user_id, upsell_text(source, credits_left))
 
 SYNASTRY_STEPS = {
     "name1": ("💞 Синастрия — шаг 1/8.\n\n"
@@ -699,7 +706,8 @@ async def process_synastry_input(client: MaxPollingClient, user_id,
             await reply(client, user_id,
                         f"📄 Полный отчёт (обрезан):\n\n{report_text[:3300]}…")
         await track("free_func", user_id)
-        await reply(client, user_id, upsell_text())
+        source, credits_left = await register_generation(user_id, "sinastria")
+        await reply(client, user_id, upsell_text(source, credits_left))
 
 TRANSIT_STEPS = {
     "date": ("🔮 Персональный прогноз — шаг 1/4.\n\n"
@@ -799,7 +807,8 @@ async def process_transit_input(client: MaxPollingClient, user_id,
             await reply(client, user_id,
                         f"📄 Полный отчёт (обрезан):\n\n{report_text[:3300]}…")
         await track("free_func", user_id)
-        await reply(client, user_id, upsell_text())
+        source, credits_left = await register_generation(user_id, "transit")
+        await reply(client, user_id, upsell_text(source, credits_left))
 
 
 # ---------- тексты ----------
@@ -1026,6 +1035,11 @@ async def handle_update(update: dict, client: MaxPollingClient) -> None:
                 await reply(client, user_id,
                             "Сначала выберите режим: нажмите «Начать» или напишите «Старт»")
                 return
+            if mode == "free":
+                q = await quota_status(user_id, fid)
+                if not q["free_available"] and q["credits"] <= 0:
+                    await reply(client, user_id, limit_text(fid, q))
+                    return
             if fid == "natal" and mode == "free":
                 start_natal_flow(user_id, "free")
                 await reply(client, user_id, NATAL_STEPS["date"])

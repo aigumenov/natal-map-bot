@@ -143,3 +143,18 @@ class StatsEvent(Base):
     day_hash: Mapped[str | None] = mapped_column(String(16))        # обезличенный id пользователя на сутки
     amount: Mapped[float | None] = mapped_column(Numeric(10, 2))    # только для paid
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+class GenerationCredit(Base):
+    """Баланс платных генераций пользователя (пока выдаётся вручную, до ЮKassa)."""
+
+    __tablename__ = "generation_credits"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True,
+    )
+    credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0,
+                                         server_default=sa.text("0"))
+    note: Mapped[str | None] = mapped_column(String(200))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),
+                                                        onupdate=func.now())
