@@ -123,8 +123,8 @@ def functions_menu_text() -> str:
 
 def mode_menu_keyboard(registered: bool = True) -> list:
     buttons = [
-        [{"type": "callback", "text": "🆓 Бесплатные функции", "payload": "func_menu:free"}],
-        [{"type": "callback", "text": "💰 Платные функции", "payload": "func_menu:paid"}],
+        [{"type": "callback", "text": "🔮 Прогнозы", "payload": "func_menu:free"}],
+        [{"type": "callback", "text": "🤝 Сотрудничество", "payload": "func_menu:paid"}],
         [{"type": "callback", "text": "ℹ️ О боте", "payload": "menu:help"}],
     ]
     if registered:
@@ -136,13 +136,55 @@ def mode_menu_keyboard(registered: bool = True) -> list:
 # ---------- меню астрологических функций (общее для free и paid) ----------
 
 def astro_menu_text(mode: str) -> str:
-    if mode == "paid":
-        return ("💰 Платные функции.\n\n"
-                "После выбора я подготовлю расчёт, а искусственный интеллект "
-                "разберёт его и объяснит простым языком.\n\nВыберите функцию:")
-    return ("🆓 Бесплатные функции.\n\n"
-            "Вы получите результат астрологического расчёта без пояснений.\n\n"
+    return ("🔮 Прогнозы.\n\n"
+            "Здесь я делаю астрологические расчёты: натальная карта (текстом и "
+            "картинкой), прогноз на сейчас, синастрия и персональный прогноз.\n\n"
+            "Результат — технический расчёт без пояснений.\n\n"
             "Выберите функцию:")
+
+
+def cooperation_text() -> str:
+    return ("🤝 Сотрудничество.\n\n"
+            "Бот умеет отдавать прогнозы на ежедневной основе — например, "
+            "утренний прогноз по знакам зодиака для вашего канала или сообщества.\n\n"
+            "За переходы пользователей и покупки платных услуг предусмотрены "
+            "партнёрские выплаты.\n\n"
+            "Такой формат интересен блогерам и сообществам с большим количеством "
+            "подписчиков.\n\n"
+            "Раздел в подготовке: условия партнёрской программы появятся здесь "
+            "в ближайших обновлениях ✍️")
+
+
+def about_text() -> str:
+    return ("ℹ️ О боте.\n\n"
+            "Я — бот натальной карты на платформе MAX. Считаю положения планет, "
+            "аспекты и строю карты с помощью библиотеки Kerykeion.\n\n"
+            "Сами расчёты — технические: это астрономические данные, а не "
+            "консультация специалиста.\n\n"
+            "Код проекта открыт под лицензией AGPL-3.0 (требование Kerykeion) — "
+            "кнопки со ссылками ниже.")
+
+
+def about_keyboard() -> list:
+    return [{
+        "type": "inline_keyboard",
+        "payload": {"buttons": [
+            [{"type": "link", "text": "⚖️ Лицензия AGPL-3.0",
+              "url": "https://github.com/aigumenov/natal-map-bot/blob/main/LICENSE"}],
+            [{"type": "link", "text": "📚 Библиотека Kerykeion",
+              "url": "https://www.kerykeion.net/"}],
+        ]},
+    }]
+
+
+def upsell_text() -> str:
+    """Заглушка: после подключения Юмани сюда встанет кнопка оплаты."""
+    return ("💡 Хотите понять, что это значит именно для вас?\n\n"
+            "Доступен подробный разбор: искусственный интеллект объяснит ваш "
+            "результат простым языком — что означают аспекты, на что обратить "
+            "внимание и какие выводы можно сделать.\n\n"
+            "Услуга платная, оплата подключается — она появится в ближайших "
+            "обновлениях 🌙")
 
 
 def astro_menu_keyboard(mode: str) -> list:
@@ -239,6 +281,7 @@ async def process_natal_input(client: MaxPollingClient, user_id, full_name: str,
             await reply(client, user_id,
                         f"📄 Полный отчёт (обрезан):\n\n{report_text[:3300]}…")
         await track("free_func", user_id)
+        await reply(client, user_id, upsell_text())
 
 
 # ---------- FSM: натальная карта (изображение SVG) ----------
@@ -440,6 +483,7 @@ async def process_svg_input(client: MaxPollingClient, user_id, full_name: str,
                                   media_type="image",
                                   note=" PNG — открывается как обычное фото"):
             await track("chart_generated", user_id)
+            await reply(client, user_id, upsell_text())
 
 
 # ---------- FSM: прогноз на сейчас ----------
@@ -534,6 +578,7 @@ async def process_current_time_input(client: MaxPollingClient, user_id,
             await reply(client, user_id,
                         f"⏱ Прогноз на сейчас (обрезан):\n\n{report[:3300]}…")
         await track("free_func", user_id)
+        await reply(client, user_id, upsell_text())
 
 SYNASTRY_STEPS = {
     "name1": ("💞 Синастрия — шаг 1/8.\n\n"
@@ -654,6 +699,7 @@ async def process_synastry_input(client: MaxPollingClient, user_id,
             await reply(client, user_id,
                         f"📄 Полный отчёт (обрезан):\n\n{report_text[:3300]}…")
         await track("free_func", user_id)
+        await reply(client, user_id, upsell_text())
 
 TRANSIT_STEPS = {
     "date": ("🔮 Персональный прогноз — шаг 1/4.\n\n"
@@ -753,6 +799,7 @@ async def process_transit_input(client: MaxPollingClient, user_id,
             await reply(client, user_id,
                         f"📄 Полный отчёт (обрезан):\n\n{report_text[:3300]}…")
         await track("free_func", user_id)
+        await reply(client, user_id, upsell_text())
 
 
 # ---------- тексты ----------
@@ -967,8 +1014,11 @@ async def handle_update(update: dict, client: MaxPollingClient) -> None:
 
         elif payload.startswith("func_menu:"):
             mode = payload.split(":")[1]
-            await reply(client, user_id, astro_menu_text(mode),
-                        attachments=astro_menu_keyboard(mode))
+            if mode == "paid":
+                await reply(client, user_id, cooperation_text())
+            else:
+                await reply(client, user_id, astro_menu_text(mode),
+                            attachments=astro_menu_keyboard(mode))
 
         elif payload.startswith("func:"):
             _, fid, mode = payload.split(":")
@@ -1004,9 +1054,8 @@ async def handle_update(update: dict, client: MaxPollingClient) -> None:
                 await track("free_func", user_id)
 
         elif payload == "menu:help":
-            await reply(client, user_id,
-                        "Я бот натальной карты. Выберите «Бесплатные функции» или "
-                        "«Платные функции» — и я сделаю расчёт.")
+            await reply(client, user_id, about_text(),
+                        attachments=about_keyboard())
 
         elif payload == "menu:home":
             _flow.pop(user_id, None)
