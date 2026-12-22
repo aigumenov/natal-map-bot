@@ -19,6 +19,7 @@ from scripts.svg_to_png import convert_svg_to_png
 from scripts.current_time_report import parse_moment, generate_report_text
 from scripts.synastry_report import parse_name, build_synastry_report
 from scripts.transit_report import build_transit_report
+from scripts.daily_forecast_all import available_signs, forecast_for_sign
 
 
 logging.basicConfig(level=logging.INFO)
@@ -41,7 +42,7 @@ _flow: dict[int, dict] = {}     # пошаговый ввод данных ро�
 ASTRO_FUNCTIONS = [
     ("natal", "🎆 Натальная карта"),
     ("natal_svg", "🗺 Натальная карта (изображение)"),
-    ("current_time", "⏱ Прогноз на сейчас"),
+    ("daily", "⏱ Прогноз на сегодня"),
     ("sinastria", "💞 Синастрия"),
     ("transit", "🔮 Персональный прогноз"),
 ]
@@ -138,7 +139,7 @@ def mode_menu_keyboard(registered: bool = True) -> list:
 
 def astro_menu_text(mode: str) -> str:
     return ("🔮 Прогнозы\n\n"
-            "Внутри: натальная карта текстом и изображением, прогноз на сейчас, "
+            "Внутри: натальная карта текстом и изображением, прогноз на сегодня, "
             "синастрия и персональный прогноз.\n\n"
             "Бесплатная генерация каждой функции — раз в сутки.\n\n"
             "Выберите функцию:")
@@ -147,6 +148,20 @@ def astro_menu_text(mode: str) -> str:
 def astro_menu_keyboard(mode: str) -> list:
     buttons = [[{"type": "callback", "text": title,
                  "payload": f"func:{fid}:{mode}"}] for fid, title in ASTRO_FUNCTIONS]
+    return [{"type": "inline_keyboard", "payload": {"buttons": buttons}}]
+
+
+# ---------- прогноз на сегодня: выбор знака ----------
+
+def daily_signs_text() -> str:
+    return ("⏱ Прогноз на сегодня\n\n"
+            "Общий прогноз для всех знаков зодиака. Выберите свой знак:")
+
+
+def daily_signs_keyboard() -> list:
+    buttons = [[{"type": "callback", "text": title,
+                 "payload": f"daily_sign:{key}"}]
+               for key, title in available_signs()]
     return [{"type": "inline_keyboard", "payload": {"buttons": buttons}}]
 
 
@@ -1035,7 +1050,7 @@ async def handle_update(update: dict, client: MaxPollingClient) -> None:
                 await reply(client, user_id,
                             "Сначала выберите режим: нажмите «Начать» или напишите «Старт»")
                 return
-            if mode == "free":
+            if mode == "free" and fid != "daily":
                 q = await quota_status(user_id, fid)
                 if not q["free_available"] and q["credits"] <= 0:
                     await reply(client, user_id, limit_text(fid, q))
@@ -1046,9 +1061,9 @@ async def handle_update(update: dict, client: MaxPollingClient) -> None:
             elif fid == "natal_svg" and mode == "free":
                 start_svg_flow(user_id, "free")
                 await reply(client, user_id, SVG_STEPS["date"])
-            elif fid == "current_time" and mode == "free":
-                start_current_time_flow(user_id, "free")
-                await reply(client, user_id, CT_STEPS["moment"])
+            elif fid == "daily" and mode == "free":
+                await reply(client, user_id, daily_signs_text(),
+                            attachments=daily_signs_keyboard())
             elif fid == "transit" and mode == "free":
                 start_transit_flow(user_id, "free")
                 await reply(client, user_id, TRANSIT_STEPS["date"])
@@ -1066,6 +1081,24 @@ async def handle_update(update: dict, client: MaxPollingClient) -> None:
                 await reply(client, user_id,
                             "Эта функция пока в разработке 🛠")
                 await track("free_func", user_id)
+
+        elif payload.startswith("daily_sign:"):
+            key = payload.split(":")[1]
+            if not (await has_consent(user_id) or await is_anon(user_id)):
+                await reply(client, user_id,
+                            "Сначала выберите режим: нажмите «Начать» или напишите «Старт»")
+                return
+            await reply(client, user_id, "Собираю прогноз… ⏳")
+            try:
+                forecast_text = await asyncio.to_thread(forecast_for_sign, key)
+            except Exception:
+                log.exception("daily_forecast_all: не удалось собрать прогноз")
+                await reply(client, user_id,
+                            "Не удалось собрать прогноз 🛠 Попробуйте позже.")
+                return
+            await reply(client, user_id, forecast_text)
+            await track("free_func", user_id)
+            await reply(client, user_id, upsell_text("free", 0))
 
         elif payload == "menu:help":
             await reply(client, user_id, about_text(),
